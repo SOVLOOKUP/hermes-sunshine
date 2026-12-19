@@ -506,6 +506,57 @@ else
   notok "rebuild order (unload=$ul build=$bi load=$lo)"
 fi
 
+# --- activate: healthy module is a strict no-op -------------------------------
+setup_env
+add_render "$SYS" renderD128 hermes-kms general
+: > "$DEV/renderD128"; chmod 0644 "$DEV/renderD128"
+rung activate
+eq "activate healthy exit 0" "$RC" "0"
+hasnt "activate healthy does not unload" "$(cat "$FAKELOG")" "modprobe -r"
+hasnt "activate healthy does not reload" "$(cat "$FAKELOG")" "modprobe hermes_kms"
+
+# --- activate: idle old UAPI is unloaded and the installed module is loaded ---
+setup_env
+add_render "$SYS" renderD128 hermes-kms general
+: > "$DEV/renderD128"; chmod 0644 "$DEV/renderD128"
+printf '0\n' > "$SYS/module/hermes_kms/refcnt"
+KMSCTL_UAPI=14
+rung activate
+# The hermetic fake module remains UAPI 14 after the fake modprobe; the lifecycle calls,
+# not a real version transition, are what this test asserts.
+eq "activate idle mismatch rechecks status" "$RC" "10"
+log="$(cat "$FAKELOG")"
+has "activate idle mismatch unloads old module" "$log" "modprobe -r hermes_kms"
+has "activate idle mismatch loads installed module" "$log" "modprobe hermes_kms"
+ul="$(grep -n 'modprobe -r hermes_kms' "$FAKELOG" | head -n1 | cut -d: -f1)"
+lo="$(grep -n 'modprobe hermes_kms' "$FAKELOG" | head -n1 | cut -d: -f1)"
+if [[ -n "$ul" && -n "$lo" && "$ul" -lt "$lo" ]]; then
+  ok "activate order: unload old < load new"
+else
+  notok "activate order (unload=$ul load=$lo)"
+fi
+
+# --- activate: a busy old module is protected ---------------------------------
+setup_env
+add_render "$SYS" renderD128 hermes-kms general
+: > "$DEV/renderD128"; chmod 0644 "$DEV/renderD128"
+printf '1\n' > "$SYS/module/hermes_kms/refcnt"
+KMSCTL_UAPI=14
+rung activate
+eq "activate busy mismatch exits 5" "$RC" "5"
+hasnt "activate busy does not unload" "$(cat "$FAKELOG")" "modprobe -r"
+hasnt "activate busy does not load" "$(cat "$FAKELOG")" "modprobe hermes_kms"
+has "activate busy explains reboot/retry" "$ERRTXT" "stop streaming clients"
+
+# --- activate: a missing module gets one load attempt -------------------------
+setup_env
+rm -rf "$SYS/module/hermes_kms"
+rung activate
+# The fake modprobe cannot create a real module, so status correctly remains missing.
+eq "activate missing rechecks status" "$RC" "6"
+has "activate missing attempts modprobe" "$(cat "$FAKELOG")" "modprobe hermes_kms"
+hasnt "activate missing never unloads" "$(cat "$FAKELOG")" "modprobe -r"
+
 # --- watch: unhealthy, bounded, alerts, preserves state ---------------------
 setup_env   # module missing env
 rm -rf "$SYS/module/hermes_kms"

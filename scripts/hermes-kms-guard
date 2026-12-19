@@ -28,7 +28,7 @@
 set -euo pipefail
 umask 022
 
-readonly GUARD_VERSION="1.2.0"
+readonly GUARD_VERSION="1.2.1"
 
 # --- classified exit codes ---------------------------------------------------
 readonly EX_OK=0
@@ -53,6 +53,11 @@ REPO="${GUARD_REPO:-$DEFAULT_REPO}"
 REF="${GUARD_REF:-$DEFAULT_REF}"
 WORKDIR="${GUARD_WORKDIR:-$DEFAULT_WORKDIR}"
 SOURCE="${GUARD_SOURCE:-}"
+# An explicitly supplied source tree is authoritative: refresh hermes-kmsctl from it even
+# when an older helper already exists on PATH. Without this, an fpk upgrade could install
+# the new module but keep probing it with a stale userspace tool forever.
+SOURCE_EXPLICIT=0
+[[ -n "$SOURCE" ]] && SOURCE_EXPLICIT=1
 EXPECTED_UAPI="${GUARD_EXPECTED_UAPI:-}"
 STATE_DIR="${GUARD_STATE_DIR:-${TMPDIR:-/tmp}/hermes-kms-guard-state}"
 
@@ -341,8 +346,9 @@ kmsctl_bin() {
 ensure_kmsctl() {
   local src="$1" out want
   [[ -n "$src" && -f "$src/tools/hermes-kmsctl/hermes_kmsctl.c" ]] || return 1
-  # Already on PATH as a real command: nothing to do.
-  if command -v "$KMSCTL_NAME" >/dev/null 2>&1; then
+  # Already on PATH as a real command: nothing to do, unless the caller explicitly supplied
+  # a source tree (the fpk's bundled source), in which case replace the stale helper.
+  if (( ! SOURCE_EXPLICIT )) && command -v "$KMSCTL_NAME" >/dev/null 2>&1; then
     return 0
   fi
   if ! command -v gcc >/dev/null 2>&1; then
@@ -1264,6 +1270,46 @@ cmd_rebuild() {
   return "$rc"
 }
 
+# cmd_activate — make an already-DKMS-installed module version the running one. `install`
+# deliberately does not unload an older loaded module, and a plain `modprobe` is then a
+# no-op. Activate only on a real UAPI mismatch, only when the old module is idle; never
+# reload merely to clear a probe warning and never interrupt an active stream.
+cmd_activate() {
+  require_root
+  collect_health
+  if [[ "$H_MODULE_LOADED" != "true" ]]; then
+    info "hermes_kms is not loaded; loading the installed module"
+    if ! modprobe hermes_kms; then
+      err "modprobe hermes_kms failed"
+      return "$EX_UPSTREAM"
+    fi
+  elif [[ "$H_EXIT" -eq "$EX_UAPI_MISMATCH" ]]; then
+    info "loaded UAPI ${H_UAPI:-unknown} differs from expected ${EXPECTED_UAPI}; activating the installed module"
+    if module_busy; then
+      err "hermes_kms is busy; stop streaming clients and retry, or reboot once to activate the new module"
+      print_busy_holders
+      return "$EX_BUSY"
+    fi
+    local urc=0
+    safe_unload || urc=$?
+    if (( urc != 0 )); then
+      err "could not unload the old hermes_kms safely; stop streaming clients or reboot once"
+      return "$EX_BUSY"
+    fi
+    if ! modprobe hermes_kms; then
+      err "modprobe hermes_kms failed after unloading the old module"
+      return "$EX_UPSTREAM"
+    fi
+  else
+    # Healthy, or only a diagnostics warning: a reload would add risk without changing the
+    # installed/running version relationship.
+    return "$H_EXIT"
+  fi
+  collect_health
+  if (( JSON )); then print_status_json; else print_verify_text; fi
+  return "$H_EXIT"
+}
+
 cmd_preflight() {
   collect_preflight
   if (( JSON )); then print_preflight_json; else print_preflight_text; fi
@@ -1282,7 +1328,7 @@ cmd_status() {
 # read, so a "degraded because the tool is missing" host can heal in seconds
 # instead of paying for a network clone or a module rebuild.
 cmd_helper() {
-  if kmsctl_bin >/dev/null 2>&1; then
+  if (( ! SOURCE_EXPLICIT )) && kmsctl_bin >/dev/null 2>&1; then
     info "$KMSCTL_NAME: $(kmsctl_bin)"
     return "$EX_OK"
   fi
@@ -1367,6 +1413,7 @@ USAGE
 
 COMMANDS
   install      Build/install the module (upstream 'make dkms-install') + hermes-kmsctl  (root)
+  activate     Load the installed module; on UAPI mismatch, safely replace an idle old one
   uninstall    Remove the module via upstream 'make dkms-uninstall', then unload (root)
   rebuild      Safely rebuild and reload; refuses to unload a busy module       (root)
   verify       Check loaded module, UAPI/version, hdr_enable, render node & perms
@@ -1429,7 +1476,7 @@ parse_all() {
         WORKDIR="$2"; shift 2 ;;
       --source)
         [[ $# -ge 2 ]] || die "$EX_USAGE" "--source needs a value"
-        SOURCE="$2"; shift 2 ;;
+        SOURCE="$2"; SOURCE_EXPLICIT=1; shift 2 ;;
       --expected-uapi)
         [[ $# -ge 2 ]] || die "$EX_USAGE" "--expected-uapi needs a value"
         parse_int "--expected-uapi" "$2"
@@ -1475,7 +1522,7 @@ main() {
       usage; exit 0 ;;
     version|--version)
       version; exit 0 ;;
-    install|uninstall|verify|preflight|rebuild|watch|status|helper)
+    install|activate|uninstall|verify|preflight|rebuild|watch|status|helper)
       parse_all "$@" ;;
     *)
       die "$EX_USAGE" "unknown command: $cmd (see --help)" ;;
@@ -1483,6 +1530,7 @@ main() {
 
   case "$cmd" in
     install)   cmd_install ;;
+    activate)  cmd_activate ;;
     uninstall) cmd_uninstall ;;
     verify)    cmd_verify ;;
     preflight) cmd_preflight ;;
