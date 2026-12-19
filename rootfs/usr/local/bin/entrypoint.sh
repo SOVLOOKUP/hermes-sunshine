@@ -92,8 +92,8 @@ apply_component_env() {
     # anything else falls through to "auto" — so writing "on"/"off" here would
     # silently turn "off" into "prefer HDR whenever the module supports it".
     case "${HERMES_COMPONENT_HDR:-}" in
-        1 | true | TRUE) ENABLE_HDR="true" ;;
-        0 | false | FALSE) ENABLE_HDR="false" ;;
+        1 | true | TRUE | on | On | ON) ENABLE_HDR="true" ;;
+        0 | false | FALSE | off | Off | OFF) ENABLE_HDR="false" ;;
     esac
     case "${HERMES_COMPONENT_STEAM_GAMESCOPE:-}" in
         1 | true | TRUE) STEAM_GAMESCOPE="true" ;;
@@ -1094,9 +1094,16 @@ seed_config() {
     if [ "${KMS_ZEROCOPY}" = "true" ]; then
         set_conf_key virtual_display_backend hermes_kms
         set_conf_key headless_mode enabled
+        # Auto display enumeration is Wayland-first. Pin both initial capture and
+        # REINIT to KMS so a Hermes-KMS session cannot silently lose its direct
+        # scanout path and the associated SDR/HDR output handling.
+        set_conf_key capture kms
+        log "capture-selection: backend=kms KMS_ZEROCOPY=true card=${HERMES_KMS_CARD:-unknown} node=${HERMES_KMS_DEVICE_NODE:-unknown} renderer=${WLR_RENDERER:-unset}"
     else
         set_conf_key virtual_display_backend none
         set_conf_key headless_mode disabled
+        set_conf_key capture wlr
+        log "capture-selection: backend=wlr KMS_ZEROCOPY=false renderer=${WLR_RENDERER:-unset}"
     fi
     if [ -n "${RENDER_NODE:-}" ]; then
         set_conf_key adapter_name "${RENDER_NODE}"
