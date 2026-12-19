@@ -45,14 +45,14 @@ mkfake_bin() {
 #!/usr/bin/env bash
 # Fake hermes-kmsctl; only the "version" query matters here.
 if [[ "${*:-}" == *version* ]]; then
-  printf 'driver_version=%s\nuapi_version=%s\n' "${KMSCTL_VER:-0.4.1}" "${KMSCTL_UAPI:-14}"
+  printf 'driver_version=%s\nuapi_version=%s\n' "${KMSCTL_VER:-0.5.0}" "${KMSCTL_UAPI:-15}"
 fi
 exit 0
 EOS
 
   cat > "$bin/modinfo" <<'EOS'
 #!/usr/bin/env bash
-if [[ "${1:-}" == "-F" && "${2:-}" == "version" ]]; then printf '%s\n' "${MODINFO_VER:-0.4.1}"; fi
+if [[ "${1:-}" == "-F" && "${2:-}" == "version" ]]; then printf '%s\n' "${MODINFO_VER:-0.5.0}"; fi
 exit 0
 EOS
 
@@ -94,7 +94,7 @@ EOS
 printf 'dkms %s\n' "$*" >> "${FAKELOG:-/dev/null}"
 if [[ "${1:-}" == "status" ]]; then
   printf 'hermes-kms/%s, %s, x86_64: %s\n' \
-    "${DKMS_VER:-0.4.1}" "${DKMS_KERNEL:-$(uname -r)}" "${DKMS_STATE:-installed}"
+    "${DKMS_VER:-0.5.0}" "${DKMS_KERNEL:-$(uname -r)}" "${DKMS_STATE:-installed}"
   exit "${DKMS_RC:-0}"
 fi
 exit 0
@@ -158,11 +158,11 @@ setup_env() {
   printf 'all:\n\t@true\n' > "$MODULES/$KERNEL_RELEASE/build/Makefile"
 
   # defaults for fake-command behaviour
-  KMSCTL_UAPI=14
-  KMSCTL_VER=0.4.1
+  KMSCTL_UAPI=15
+  KMSCTL_VER=0.5.0
   LSMOD_USED=0
   ALLOW_NR=1
-  DKMS_VER=0.4.1
+  DKMS_VER=0.5.0
   DKMS_KERNEL="$KERNEL_RELEASE"
   DKMS_STATE=installed
   DKMS_RC=0
@@ -254,7 +254,7 @@ eq "healthy status exit 0" "$RC" "0"
 json_ok "$OUT" "healthy status is valid JSON"
 eq "healthy status is ok" "$(json_field "$OUT" status)" "ok"
 eq "healthy module loaded" "$(json_field "$OUT" module.loaded)" "True"
-eq "healthy uapi 14" "$(json_field "$OUT" uapi.version)" "14"
+eq "healthy uapi 15" "$(json_field "$OUT" uapi.version)" "15"
 has "healthy render node is renderD128" "$(json_field "$OUT" render.primary)" "renderD128"
 eq "healthy exit_code field 0" "$(json_field "$OUT" exit_code)" "0"
 
@@ -318,7 +318,7 @@ KMSCTL_UAPI=9
 rung status --json
 eq "uapi mismatch exit 10" "$RC" "10"
 eq "uapi mismatch exit_code 10" "$(json_field "$OUT" exit_code)" "10"
-eq "uapi mismatch expected 14" "$(json_field "$OUT" uapi.expected)" "14"
+eq "uapi mismatch expected 15" "$(json_field "$OUT" uapi.expected)" "15"
 
 # --- the UAPI helper is found off PATH too -----------------------------------
 # The appliance runs the guard with a minimal PATH, so `hermes-kmsctl` is often
@@ -331,12 +331,12 @@ mv "$BIN/hermes-kmsctl" "$BIN/hermes-kmsctl.off"
 mkdir -p "$ENV/state"
 cat > "$ENV/state/kmsctl" <<'EOS'
 #!/usr/bin/env bash
-printf 'driver_version=0.4.1\nuapi_version=14\n'
+printf 'driver_version=0.5.0\nuapi_version=15\n'
 EOS
 chmod 0755 "$ENV/state/kmsctl"
 rung status --json
 eq "state-dir kmsctl exit 0" "$RC" "0"
-eq "state-dir kmsctl reads uapi" "$(json_field "$OUT" uapi.version)" "14"
+eq "state-dir kmsctl reads uapi" "$(json_field "$OUT" uapi.version)" "15"
 eq "state-dir kmsctl uapi visible" "$(json_field "$OUT" uapi.visible)" "True"
 mv "$BIN/hermes-kmsctl.off" "$BIN/hermes-kmsctl"
 
@@ -361,7 +361,7 @@ else
   mkdir -p "$SRC/include/uapi" "$SRC/tools/hermes-kmsctl"
   cat > "$SRC/tools/hermes-kmsctl/hermes_kmsctl.c" <<'EOS'
 #include <stdio.h>
-int main(void) { printf("driver_version=0.4.1\nuapi_version=14\n"); return 0; }
+int main(void) { printf("driver_version=0.5.0\nuapi_version=15\n"); return 0; }
 EOS
   mv "$BIN/hermes-kmsctl" "$BIN/hermes-kmsctl.off"
   rung install
@@ -372,7 +372,7 @@ EOS
     notok "install did not place hermes-kmsctl (want $ENV/pathbin/hermes-kmsctl)"
   fi
   eq "built helper reports the live uapi" \
-     "$("$ENV/pathbin/hermes-kmsctl" --verbose version 2>/dev/null | sed -n 's/^uapi_version=//p')" "14"
+     "$("$ENV/pathbin/hermes-kmsctl" --verbose version 2>/dev/null | sed -n 's/^uapi_version=//p')" "15"
   mv "$BIN/hermes-kmsctl.off" "$BIN/hermes-kmsctl"
 fi
 
@@ -393,7 +393,7 @@ else
   mkdir -p "$SRC/include/uapi" "$SRC/tools/hermes-kmsctl"
   cat > "$SRC/tools/hermes-kmsctl/hermes_kmsctl.c" <<'EOS'
 #include <stdio.h>
-int main(void) { printf("driver_version=0.4.1\nuapi_version=14\n"); return 0; }
+int main(void) { printf("driver_version=0.5.0\nuapi_version=15\n"); return 0; }
 EOS
   mv "$BIN/hermes-kmsctl" "$BIN/hermes-kmsctl.off"
   rung helper
@@ -405,7 +405,7 @@ EOS
     notok "helper did not build kmsctl"
   fi
   rung status --json
-  eq "status reads the helper's uapi" "$(json_field "$OUT" uapi.version)" "14"
+  eq "status reads the helper's uapi" "$(json_field "$OUT" uapi.version)" "15"
   eq "status is healthy with the helper" "$RC" "0"
 fi
 

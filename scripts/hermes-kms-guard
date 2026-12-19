@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # scripts/hermes-kms-guard — runtime health wrapper for the Hermes-KMS host
-# kernel module (https://github.com/MrOz59/Hermes-KMS).
+# kernel module (https://github.com/Open-Pantheon/Hermes-KMS).
 #
 # Scope: this is an open-source operational wrapper. It does NOT re-implement
 # the driver build or installation — upstream already ships `make dkms-install`
@@ -45,8 +45,8 @@ readonly EX_PREFLIGHT=11
 readonly EX_DEGRADED=20
 
 # --- configuration (env-overridable) ----------------------------------------
-DEFAULT_REPO="https://github.com/MrOz59/Hermes-KMS"
-DEFAULT_REF="v0.4.1"
+DEFAULT_REPO="https://github.com/Open-Pantheon/Hermes-KMS"
+DEFAULT_REF="v0.5.0"
 DEFAULT_WORKDIR="${TMPDIR:-/tmp}/hermes-kms-guard"
 
 REPO="${GUARD_REPO:-$DEFAULT_REPO}"
@@ -194,6 +194,7 @@ expected_uapi() {
   case "$v" in
     0.3.*) printf '9' ;;
     0.4.*) printf '14' ;;
+    0.5.*) printf '15' ;;
     *)     printf '' ;;
   esac
 }
@@ -502,8 +503,8 @@ detect_secure_boot() {
 }
 
 # Parses `dkms status` lines such as:
-#   hermes-kms/0.4.1, 6.8.0-arch1-1, x86_64: installed
-# Arch DKMS uses 0.4.1.rN.gSHA; accept any version that starts with the ref.
+#   hermes-kms/0.5.0, 6.8.0-arch1-1, x86_64: installed
+# Arch DKMS uses 0.5.0.rN.gSHA; accept any version that starts with the ref.
 parse_dkms_status() {
   local out="$1" line ver rest kern st
   H_DKMS_VERSIONS=()
@@ -597,7 +598,7 @@ collect_preflight() {
     fi
   fi
 
-  # Version drift is a warning only; an Arch package may carry 0.4.1.rN.gSHA.
+  # Version drift is a warning only; an Arch package may carry 0.5.0.rN.gSHA.
   local refver v matched=0
   refver="${REF#v}"
   if [[ "$refver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && (( ${#H_DKMS_VERSIONS[@]} > 0 )); then

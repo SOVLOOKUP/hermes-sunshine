@@ -9,7 +9,7 @@
 # "Failed to initialize video capture/encoding". Two past failures combined
 # here:
 #   * a bare `git clone` installs the main branch (0.4.x-dev), not the
-#     release tag the container needs (Hermes 0.6.0/0.7.0 needs v0.4.0+ / UAPI 14);
+#     release tag the container needs (Hermes 0.8.x needs v0.5.0+ / UAPI 15);
 #   * `dkms status`/`modinfo` describe files on disk — the kernel may still be
 #     running a stale instance, so nothing but querying the live driver counts
 #     as proof.
@@ -29,8 +29,8 @@
 #   6. start the container again.
 #
 # Usage:
-#   sudo ./build-hermes-kms.sh                 # install v0.4.1 (UAPI 14; pairs with Hermes 0.6.0/0.7.0)
-#   sudo ./build-hermes-kms.sh v0.4.1          # explicit tag
+#   sudo ./build-hermes-kms.sh                 # install v0.5.0 (UAPI 15; pairs with Hermes 0.8.x)
+#   sudo ./build-hermes-kms.sh v0.5.0          # explicit tag
 #   sudo ./build-hermes-kms.sh verify          # only re-check the RUNNING module
 #
 # Environment overrides:
@@ -38,18 +38,18 @@
 #   INITIAL_ENABLED=0            module param at modprobe time (see repo README)
 #   DEVICES=1                    DRM cards to create (set 2+ for multi-session / multi-container)
 #   EXTRA_PARAMS=""              additional modprobe parameters (e.g. hdr_enable=1)
-#   EXPECTED_UAPI=14             skip auto-derivation and pin the expectation
+#   EXPECTED_UAPI=15             skip auto-derivation and pin the expectation
 #   WORKDIR=/tmp/hermes-kms-build
 set -euo pipefail
 
-TAG="${1:-v0.4.1}"
+TAG="${1:-v0.5.0}"
 CONTAINER_NAME="${CONTAINER_NAME:-sunshine}"
 INITIAL_ENABLED="${INITIAL_ENABLED:-0}"
 DEVICES="${DEVICES:-1}"
 EXTRA_PARAMS="${EXTRA_PARAMS:-}"
 EXPECTED_UAPI="${EXPECTED_UAPI:-}"
 WORKDIR="${WORKDIR:-/tmp/hermes-kms-build}"
-REPO=MrOz59/Hermes-KMS
+REPO=Open-Pantheon/Hermes-KMS
 
 log()  { printf '\033[0;36m[build-hermes-kms]\033[0m %s\n' "$*"; }
 warn() { printf '\033[0;33m[build-hermes-kms]\033[0m %s\n' "$*"; }
@@ -85,7 +85,7 @@ verify_running() {
 }
 
 if [ "$TAG" = "verify" ]; then
-    TAG="${HERMES_KMS_TAG:-v0.4.1}"
+    TAG="${HERMES_KMS_TAG:-v0.5.0}"
     verify_running
     exit 0
 fi
@@ -96,12 +96,14 @@ case "$TAG" in
 esac
 
 # Expected UAPI per Hermes-KMS line: 0.3.x speaks UAPI 9 (Hermes 0.5.x),
-# 0.4.x speaks UAPI 14 (Hermes 0.6.0/0.7.0, companion releases for it and
-# adds per-frame colour metadata — the HDR path; update BOTH in the same step).
+# 0.4.x speaks UAPI 14 (Hermes 0.6.0/0.7.0, adds per-frame colour metadata),
+# 0.5.x speaks UAPI 15 (Hermes 0.8.1+, adds SET_OUTPUT SDR_ONLY for per-session
+# SDR/HDR coexist; update BOTH in the same step).
 if [ -z "$EXPECTED_UAPI" ]; then
     case "$VER" in
         0.3.*) EXPECTED_UAPI=9 ;;
         0.4.*) EXPECTED_UAPI=14 ;;
+        0.5.*) EXPECTED_UAPI=15 ;;
         *)     warn "unknown version line $VER — skipping the UAPI expectation check" ;;
     esac
 fi

@@ -1,6 +1,6 @@
 # Hermes — Dockerized Sunshine game streaming host
 
-A container image that installs and runs [**Hermes**](https://github.com/MrOz59/Hermes)
+A container image that installs and runs [**Hermes**](https://github.com/Open-Pantheon/Hermes)
 — an Apollo/Sunshine-derived, Moonlight-compatible game streaming host — on top of
 the official `cachyos/cachyos` (Arch/CachyOS) image.
 
@@ -12,7 +12,7 @@ boost, VAAPI, …) from the repos. The build is therefore tiny and fast.
 The image is self-contained: it starts a **Wayland** session (the
 [sway](https://swaywm.org/) wlroots compositor), a PipeWire virtual sink, and
 mDNS discovery, then launches the host. The virtual monitor comes from the
-[**Hermes-KMS**](https://github.com/MrOz59/Hermes-KMS) kernel module loaded on
+[**Hermes-KMS**](https://github.com/Open-Pantheon/Hermes-KMS) kernel module loaded on
 the **host**: the session compositor drives its DRM output (connector `Virtual-1`) and Hermes captures the
 scanout zero-copy from the `hermes_kms` render node straight into the GPU
 encoder. You pair and configure everything from the web UI, exactly like stock
@@ -80,7 +80,7 @@ rootfs/etc/wireplumber/wireplumber.conf.d/ disable hardware audio monitors (keep
 - Docker with the **Linux** engine (native Linux, Docker Desktop, or Docker-in-WSL).
 - A real GPU exposed via `/dev/dri` for rendering + hardware encoding (AMD/Intel
   VAAPI, or NVIDIA with the NVIDIA Container Toolkit).
-- The [**Hermes-KMS**](https://github.com/MrOz59/Hermes-KMS) kernel module loaded
+- The [**Hermes-KMS**](https://github.com/Open-Pantheon/Hermes-KMS) kernel module loaded
   on the **host** for the low-latency virtual display (see
   [Virtual display](#virtual-display--hermes-kms)). Without it the container
   falls back to a software headless output.
@@ -88,7 +88,7 @@ rootfs/etc/wireplumber/wireplumber.conf.d/ disable hardware audio monitors (keep
 ## Virtual display — Hermes-KMS
 
 The virtual monitor is **not** created inside the container. It is provided by
-the [Hermes-KMS](https://github.com/MrOz59/Hermes-KMS) DRM/KMS kernel module,
+the [Hermes-KMS](https://github.com/Open-Pantheon/Hermes-KMS) DRM/KMS kernel module,
 which must be built and loaded on the **host** (it is an out-of-tree module and
 cannot be loaded from a container):
 
@@ -98,15 +98,15 @@ cannot be loaded from a container):
 # drm/drm_dumb_buffers.h), builds via DKMS, swaps the loaded module (stopping
 # the container first) and verifies the LIVE driver version + UAPI with a
 # static hermes-kmsctl:
-sudo ./host-module/build-hermes-kms.sh            # installs v0.4.1 (UAPI 14; pairs with Hermes 0.6.0/0.7.0)
+sudo ./host-module/build-hermes-kms.sh            # installs v0.5.0 (UAPI 15; pairs with Hermes 0.8.1+)
 sudo ./host-module/build-hermes-kms.sh verify    # re-check the running module any time
 
 # Manual equivalent — IMPORTANT: pin the tag. Each Hermes release speaks one
 # Hermes-KMS UAPI line: 0.5.x wants UAPI 9 (Hermes-KMS 0.3.x), 0.6.x/0.7.x wants UAPI
-# 14 (Hermes-KMS 0.4.1). A mismatching module loads fine but capture ioctls
+# 14 (Hermes-KMS 0.4.1), 0.8.x wants UAPI 15 (Hermes-KMS 0.5.0). A mismatching module loads fine but capture ioctls
 # fail or degrade, and sessions die with "Failed to initialize video capture/
 # encoding" / "no active scanout geometry yet" in the container log.
-git clone --branch v0.4.1 --depth 1 https://github.com/MrOz59/Hermes-KMS
+git clone --branch v0.5.0 --depth 1 https://github.com/Open-Pantheon/Hermes-KMS
 cd Hermes-KMS
 sudo make dkms-install          # or: make && sudo insmod kernel/hermes-kms/hermes_kms.ko
 
@@ -117,7 +117,9 @@ ls -l /dev/dri                  # a new virtual card + render node appears
 
 > **Upgrading the host module?** Each Hermes release expects a specific
 > Hermes-KMS UAPI line (Hermes 0.5.x ↔ UAPI 7/8/9, i.e. Hermes-KMS 0.3.x;
-> Hermes 0.6.x/0.7.x ↔ UAPI 14, i.e. Hermes-KMS 0.4.1). The script above derives the expected
+> Hermes 0.6.x/0.7.x ↔ UAPI 14, i.e. Hermes-KMS 0.4.1; Hermes 0.8.x ↔ UAPI 15, i.e.
+> Hermes-KMS 0.5.0, which adds SET_OUTPUT SDR_ONLY so an SDR client on an HDR-loaded
+> module gets a real SDR output instead of a failed capture). The script above derives the expected
 > UAPI from the tag and refuses to pass verification on a mismatch, so the same
 > command keeps working for future releases — but the container image must be
 > updated to the matching Hermes release in the same step. Never install from
@@ -155,7 +157,7 @@ The same probe gates `install` and `rebuild`; `rebuild` additionally requires an
 existing DKMS build for the running kernel before it unloads anything. Pass
 `--skip-preflight` to bypass the gate on an unusual host (not recommended).
 
-### HDR (Hermes-KMS ≥ 0.4.0 / Hermes ≥ 0.6.0)
+### HDR (Hermes-KMS ≥ 0.4.0 / Hermes ≥ 0.6.0; SDR+HDR 并存需 Hermes ≥ 0.8.1 / Hermes-KMS ≥ 0.5.0)
 
 Hermes-KMS ≥ 0.4.0 speaks UAPI 14 and is the first line that can carry HDR: with
 `hdr_enable=1` (default off, load-time only) the synthetic EDID grows a CTA-861
@@ -174,12 +176,12 @@ Two things still gate it:
   (`output <name> hdr on`, sway ≥ 1.12: BT2020 primaries + PQ, implies a 10-bit
   render surface), which is what this image uses, and
 - the module and the container must be the matching pair (≥ 0.4.0 ↔ Hermes ≥ 0.6.0,
-  UAPI 14) — a 0.3.x module has no `hdr_enable` at all and UAPI 9 without the
-  colour metadata.
+  UAPI 14; ≥ 0.5.0 ↔ Hermes ≥ 0.8.1, UAPI 15 for SDR-only per-session negotiation) —
+  a 0.3.x module has no `hdr_enable` at all and UAPI 9 without the colour metadata.
 
 So HDR needs exactly two things:
 
-- Hermes-KMS **0.4.1** (or 0.4.0) loaded with `hdr_enable=1 color_depth=10` (the module flags
+- Hermes-KMS **0.5.0** loaded with `hdr_enable=1 color_depth=10` (the module flags
   that pairing as untested — validate it), and
 - a Moonlight client that asked for HDR.
 
@@ -391,8 +393,8 @@ _The PIN page_ of the web UI.
 | Arg             | Default                  | Purpose                                                                                          |
 | --------------- | ------------------------ | ------------------------------------------------------------------------------------------------ |
 | `BASE_IMAGE`    | `cachyos/cachyos:latest` | Base rootfs.                                                                                     |
-| `HERMES_REPO`   | `MrOz59/Hermes`          | GitHub `owner/repo` to pull the release from.                                                    |
-| `HERMES_REF`    | `latest`                 | Release to install: `latest` or a specific tag (e.g. `v0.4.0`).                                  |
+| `HERMES_REPO`   | `Open-Pantheon/Hermes`  | GitHub `owner/repo` to pull the release from.                                                    |
+| `HERMES_REF`    | `latest`                 | Release to install: `latest` or a specific tag (e.g. `v0.8.1`).                                  |
 | `USE_CN_MIRROR` | `true`                   | Use fast China mirrors (USTC + Tsinghua) for pacman. Set to `false` when building outside China. |
 
 > **Mirrors.** `USE_CN_MIRROR` defaults to `true` so local builds in China are
@@ -409,7 +411,7 @@ docker build -t hermes-sunshine:latest .
 
 # Pin a specific release
 docker build -t hermes-sunshine:latest \
-  --build-arg HERMES_REF=v0.4.0 .
+  --build-arg HERMES_REF=v0.8.1 .
 
 # Outside China: use the global CDN
 docker build -t hermes-sunshine:latest \
@@ -425,11 +427,11 @@ builds and pushes images to **GHCR** (`ghcr.io/sovlookup/hermes-sunshine`) and *
 ```bash
 # Pull from GHCR
 docker pull ghcr.io/sovlookup/hermes-sunshine:latest          # newest build
-docker pull ghcr.io/sovlookup/hermes-sunshine:v0.7.0          # pinned to a Hermes release
+docker pull ghcr.io/sovlookup/hermes-sunshine:v0.8.1          # pinned to a Hermes release
 
 # Pull from Docker Hub
 docker pull gonorth/hermes-sunshine:latest                    # newest build
-docker pull gonorth/hermes-sunshine:v0.7.0                    # pinned to a Hermes release
+docker pull gonorth/hermes-sunshine:v0.8.1                    # pinned to a Hermes release
 
 # China: use the Nanjing University GHCR mirror for a faster pull
 docker pull ghcr.nju.edu.cn/sovlookup/hermes-sunshine:latest
@@ -443,7 +445,7 @@ straight into **Steam Big Picture** (see below).
 It runs on three triggers:
 
 - **push / pull request** — normal CI for changes to this repo.
-- **daily schedule** — follows upstream [Hermes](https://github.com/MrOz59/Hermes)
+- **daily schedule** — follows upstream [Hermes](https://github.com/Open-Pantheon/Hermes)
   releases: it resolves the latest release tag and, only if no image has been
   published for it yet, builds one tagged `<tag>` and refreshes `latest`.
   So a new Hermes release is picked up automatically within a day, and unchanged
@@ -743,7 +745,7 @@ docker compose -f docker-compose.multi-session.yml up -d
 ## Notes & limitations
 
 - **Virtual display = host kernel module.** The low-latency path relies on the
-  [Hermes-KMS](https://github.com/MrOz59/Hermes-KMS) DRM/KMS module, which is
+  [Hermes-KMS](https://github.com/Open-Pantheon/Hermes-KMS) DRM/KMS module, which is
   out-of-tree and must be built + loaded on the **host** (`modprobe hermes_kms
 initial_enabled=0`); it cannot be loaded from inside a container. sway (in the
   container) drives its `Virtual-1` output and Hermes captures the scanout

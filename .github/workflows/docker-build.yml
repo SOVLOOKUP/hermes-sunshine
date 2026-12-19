@@ -5,7 +5,7 @@ name: Build & publish Docker image
 # (the USTC/Tsinghua mirrors are only fast from inside China).
 #
 # Besides the usual push/PR CI, a daily schedule follows upstream Hermes
-# releases (https://github.com/MrOz59/Hermes): it resolves the latest release
+# releases (https://github.com/Open-Pantheon/Hermes): it resolves the latest release
 # tag and, if no image has been published for it yet, builds + pushes one tagged
 # `<tag>` and updates `latest` to both GHCR and Docker Hub.
 # Trigger a specific build by hand from the Actions tab (workflow_dispatch)
@@ -73,7 +73,7 @@ jobs:
           # follow the upstream "latest" release.
           ref="${INPUT_REF:-latest}"
           if [ -z "${ref}" ] || [ "${ref}" = "latest" ]; then
-            ref="$(gh api repos/MrOz59/Hermes/releases/latest --jq .tag_name)"
+            ref="$(gh api repos/Open-Pantheon/Hermes/releases/latest --jq .tag_name)"
           fi
           echo "Resolved Hermes release: ${ref}"
           echo "hermes_ref=${ref}" >> "$GITHUB_OUTPUT"
